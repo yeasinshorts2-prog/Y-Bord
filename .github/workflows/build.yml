@@ -1,0 +1,49 @@
+name: Build Ybord APK
+
+on:
+  push:
+    paths:
+      - '**.zip'
+      - '.github/workflows/build.yml'
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Unzip project
+        run: |
+          shopt -s nullglob
+          zips=(*.zip)
+          if [ ${#zips[@]} -ne 1 ]; then
+            echo "::error::Keep exactly one zip file in the repo root. Found ${#zips[@]}."
+            exit 1
+          fi
+          unzip -q "${zips[0]}" -d work
+          settings=$(find work -name settings.gradle.kts | head -n 1)
+          if [ -z "$settings" ]; then
+            echo "::error::settings.gradle.kts not found inside the zip."
+            exit 1
+          fi
+          echo "PROJECT_DIR=$(dirname "$settings")" >> "$GITHUB_ENV"
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: '8.9'
+          cache-provider: basic
+
+      - name: Build APK
+        run: gradle -p "$PROJECT_DIR" assembleDebug --no-daemon --stacktrace
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Ybord-apk
+          path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
